@@ -1,0 +1,320 @@
+<html>
+<head>
+<title>Folder Copy</title>
+
+<HTA:APPLICATION
+    APPLICATIONNAME="Folder Copy"
+    BORDER="thin"
+    SCROLL="no"
+    SINGLEINSTANCE="yes"
+    WINDOWSTATE="normal"
+    CAPTION="yes"
+    SYSMENU="yes"
+    INNERBORDER="yes"
+/>
+
+<style>
+body {
+    font-family: Segoe UI, Arial;
+    color: #e0e0e0;
+    padding: 15px;
+    margin: 0;
+}
+
+h2 {
+    margin: 0 0 12px 0;
+    font-size: 18px;
+    color: #009688;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+label {
+    font-size: 13px;
+    color: #000;
+    margin-bottom: 2px;
+}
+
+.input-form {
+    width: 55%;
+    height: 32px;
+    padding: 5px 8px;
+    color: #000;
+    border: 1px solid #444;
+    border-radius: 10px !important;
+    box-sizing: border-box;
+}
+
+button {
+    height: 32px;
+    padding: 6px 10px;
+    font-size: 12px;
+    margin-left: 6px;
+    border: none;
+    border-radius: 10px !important;
+    cursor: pointer;
+}
+
+.btn-browse { background-color: #424242; color: #ffffff; }
+.btn-clear  { background-color: #d32f2f; color: #ffffff; }
+.btn-up     { background-color: #009688; color: #ffffff; }
+.btn-copy   { background-color: #009688; color: #ffffff; }
+.btn-exit   { background-color: #d32f2f; color: #ffffff; }
+.btn-preview { background-color: #009688; color: #ffffff; }
+.btn-git    { background-color: #795548; color: #ffffff; }
+
+button:hover { opacity: 0.85; }
+
+.check-box-div {
+    margin-right: 3px;
+    margin-bottom: 5px;
+}
+
+#commitDiv {
+    position: absolute;
+    top: 100px;
+    left: 150px;
+    width: 400px;
+    background: #ffffff;
+    border: 1px solid #444;
+    border-radius: 10px;
+    padding: 10px;
+    display: none;
+}
+
+#commitDiv textarea {
+    width: 100%;
+    height: 80px;
+    margin-bottom: 5px;
+}
+</style>
+
+<script language="VBScript">
+Const REG_PATH = "HKCU\Software\FolderCopyTool\"
+
+Sub Window_OnLoad()
+    window.resizeTo 800, 400
+    Dim screenWidth, screenHeight, windowWidth, windowHeight, leftPos, topPos
+    screenWidth = window.screen.availWidth
+    screenHeight = window.screen.availHeight
+    windowWidth = 700
+    windowHeight = 480
+    leftPos = (screenWidth - windowWidth) \ 2
+    topPos = (screenHeight - windowHeight) \ 2
+    window.moveTo leftPos, topPos
+    
+    LoadLastPaths
+End Sub
+
+Sub LoadLastPaths()
+    On Error Resume Next
+    Set sh = CreateObject("WScript.Shell")
+    src.value = sh.RegRead(REG_PATH & "Source")
+    dst.value = sh.RegRead(REG_PATH & "Destination")
+    On Error GoTo 0
+End Sub
+
+Sub SaveLastPaths()
+    Set sh = CreateObject("WScript.Shell")
+    sh.RegWrite REG_PATH & "Source", src.value, "REG_SZ"
+    sh.RegWrite REG_PATH & "Destination", dst.value, "REG_SZ"
+End Sub
+
+Sub BrowseSource()
+    Dim shl, f
+    Set shl = CreateObject("Shell.Application")
+    If src.value = "" Then
+        Set f = shl.BrowseForFolder(0, "Select Source Folder", &H11)
+    Else
+        Set f = shl.BrowseForFolder(0, "Select Source Folder", 0, src.value)
+    End If
+    If Not f Is Nothing Then src.value = f.Self.Path
+End Sub
+
+Sub BrowseDestination()
+    Dim shl, f
+    Set shl = CreateObject("Shell.Application")
+    If dst.value = "" Then
+        Set f = shl.BrowseForFolder(0, "Select Destination Folder", &H11)
+    Else
+        Set f = shl.BrowseForFolder(0, "Select Destination Folder", 0, dst.value)
+    End If
+    If Not f Is Nothing Then dst.value = f.Self.Path
+End Sub
+
+Sub UpFolder(target)
+    Dim current, parent
+    If target = "src" Then current = src.value Else current = dst.value
+    If current = "" Then Exit Sub
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    If Not fso.FolderExists(current) Then Exit Sub
+    parent = fso.GetParentFolderName(current)
+    If parent <> "" Then
+        If target = "src" Then src.value = parent Else dst.value = parent
+    End If
+End Sub
+
+Sub ClearFolder(target)
+    If target = "src" Then src.value = "" Else dst.value = ""
+End Sub
+
+Sub PreviewFolder(target)
+    Dim current, fso, folder, item, msg
+    If target = "src" Then current = src.value Else current = dst.value
+    If current = "" Then
+        MsgBox "Please select a folder first.", 48, "Error"
+        Exit Sub
+    End If
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    If Not fso.FolderExists(current) Then
+        MsgBox "Folder does not exist.", 48, "Error"
+        Exit Sub
+    End If
+    
+    Set folder = fso.GetFolder(current)
+    msg = "Contents of " & current & ":" & vbCrLf & vbCrLf
+    For Each item In folder.SubFolders
+        msg = msg & "[Folder] " & item.Name & vbCrLf
+    Next
+    For Each item In folder.Files
+        msg = msg & "[File]   " & item.Name & vbCrLf
+    Next
+    
+    MsgBox msg, 64, "Preview"
+End Sub
+
+Sub StartCopy()
+    If src.value = "" Or dst.value = "" Then
+        MsgBox "Please select both folders.", 48, "Error"
+        Exit Sub
+    End If
+
+    userChoice = MsgBox( _
+        "All files and folders will be copied." & vbCrLf & _
+        "Existing files will be replaced." & vbCrLf & vbCrLf & _
+        "Continue?", 36, "Confirm Copy")
+    If userChoice <> 6 Then Exit Sub
+
+    SaveLastPaths
+
+    If document.getElementById("clearDest").Checked Then
+        Set fso = CreateObject("Scripting.FileSystemObject")
+        If fso.FolderExists(dst.value) Then
+            fso.DeleteFolder dst.value, True
+            fso.CreateFolder dst.value
+        End If
+    End If
+
+    cmd = "cmd /c robocopy """ & src.value & """ """ & dst.value & """ /E /R:1 /W:1"
+    CreateObject("WScript.Shell").Run cmd, 1, True
+
+    MsgBox "Copy completed successfully!", 64, "Done"
+End Sub
+
+' ------------------- Git Functions -------------------
+Sub GitPull()
+    If dst.value = "" Then
+        MsgBox "Please select a destination folder first.", 48, "Error"
+        Exit Sub
+    End If
+    RunGitCommand dst.value, "git pull"
+End Sub
+
+Sub GitPush()
+    document.getElementById("commitDiv").style.display = "block"
+End Sub
+
+Sub SubmitCommit()
+    Dim comment
+    comment = document.getElementById("commitMsg").value
+    If comment = "" Then
+        MsgBox "Commit message cannot be empty.", 48, "Error"
+        Exit Sub
+    End If
+    document.getElementById("commitDiv").style.display = "none"
+    RunGitCommand dst.value, "git add . && git commit -m """ & comment & """ && git push"
+End Sub
+
+Sub GitStatus()
+    If dst.value = "" Then
+        MsgBox "Please select a destination folder first.", 48, "Error"
+        Exit Sub
+    End If
+    RunGitCommand dst.value, "git status"
+End Sub
+
+' ------------------- Run Git Command and Show Output -------------------
+Sub RunGitCommand(folderPath, gitCmd)
+    Dim fso, tempFile, sh, output, ts
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    tempFile = fso.GetSpecialFolder(2) & "\git_temp_output.txt" ' Temporary file
+
+    Set sh = CreateObject("WScript.Shell")
+    ' Run command and redirect output to temp file
+    sh.Run "cmd /c cd /d """ & folderPath & """ && " & gitCmd & " > """ & tempFile & """ 2>&1", 0, True
+
+    ' Read file
+    If fso.FileExists(tempFile) Then
+        Set ts = fso.OpenTextFile(tempFile, 1)
+        output = ts.ReadAll
+        ts.Close
+        fso.DeleteFile tempFile
+    Else
+        output = "No output from command."
+    End If
+
+    MsgBox output, 64, "Git Command: " & gitCmd
+End Sub
+
+</script>
+</head>
+
+<body>
+
+<h2>Folder Copy Tool</h2>
+
+<label>Source Folder</label><br>
+<input type="text" class="input-form" id="src" readonly>
+<button class="btn-browse" onclick="BrowseSource()">Browse</button>
+<button class="btn-up" onclick="UpFolder('src')">Up</button>
+<button class="btn-preview" onclick="PreviewFolder('src')">Preview</button>
+<button class="btn-clear" onclick="ClearFolder('src')">Clear</button>
+
+<br><br>
+
+<label>Destination Folder</label><br>
+<input type="text" class="input-form" id="dst" readonly>
+<button class="btn-browse" onclick="BrowseDestination()">Browse</button>
+<button class="btn-up" onclick="UpFolder('dst')">Up</button>
+<button class="btn-preview" onclick="PreviewFolder('dst')">Preview</button>
+<button class="btn-clear" onclick="ClearFolder('dst')">Clear</button>
+
+<br><br>
+
+<div class="check-box-div">
+    <input type="checkbox" id="clearDest">
+    <label for="clearDest">Clear destination folder before copy</label>
+</div>
+
+<button class="btn-copy" onclick="StartCopy()">Copy</button>
+<button class="btn-exit" onclick="window.close()">Exit</button>
+
+<br><br>
+
+<!-- Git Buttons -->
+<button class="btn-git" onclick="GitPull()">Git Pull</button>
+<button class="btn-git" onclick="GitPush()">Git Push</button>
+<button class="btn-git" onclick="GitStatus()">Git Status</button>
+<br/>
+<label>All Git Push/Pull/Status work for destination folder only</label>
+
+<!-- Commit textarea div -->
+<div id="commitDiv">
+    <label>Commit Message:</label><br>
+    <textarea id="commitMsg"></textarea><br>
+    <button class="btn-copy" onclick="SubmitCommit()">Submit</button>
+    <button class="btn-exit" onclick="document.getElementById('commitDiv').style.display='none'">Cancel</button>
+</div>
+
+</body>
+</html>
